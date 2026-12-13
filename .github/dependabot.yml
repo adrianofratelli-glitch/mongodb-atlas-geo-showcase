@@ -27,6 +27,8 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "pytest"  # teto declarado no manifesto
+        versions: [">=10"]
   - package-ecosystem: npm
     directory: "/frontend"
     versioning-strategy: increase-if-necessary
