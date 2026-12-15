@@ -32,8 +32,8 @@ seed_geo = _carregar_seed()
 @pytest.fixture(autouse=True)
 def _manifesto_isolado(monkeypatch):
     """Nenhum teste offline toca o banco para ler o manifesto de plantados."""
-    monkeypatch.setattr(geo, "_manifesto_cache", None)
-    monkeypatch.setattr(geo, "_manifesto", lambda: {})
+    monkeypatch.setattr(geo.apoio, "_manifesto_cache", None)
+    monkeypatch.setattr(geo.apoio, "_manifesto", lambda: {})
 
 
 # ── Demo A ──────────────────────────────────────────────────────────────────
@@ -64,7 +64,7 @@ def test_resumo_plano_percorre_inputstages_de_um_or():
 
 
 def test_explain_compare_rejeita_centro_fora_do_intervalo(monkeypatch):
-    monkeypatch.setattr(geo, "_explain_find", lambda *_a, **_k: {})
+    monkeypatch.setattr(geo.apoio, "_explain_find", lambda *_a, **_k: {})
     pedido = geo.ExplainRequest(clienteId="CLI00000", centro=[-200.0, 0.0])
     with pytest.raises(HTTPException) as exc:
         geo.explain_compare(pedido)
@@ -79,7 +79,7 @@ def test_explain_compare_usa_os_dois_hints(monkeypatch):
         assert "$geoWithin" in filtro["local"]
         return {"totalKeysExamined": 1}
 
-    monkeypatch.setattr(geo, "_explain_find", falso_explain)
+    monkeypatch.setattr(geo.apoio, "_explain_find", falso_explain)
     resposta = geo.explain_compare(
         geo.ExplainRequest(clienteId="CLI00000", raioKm=50, centro=[-46.63, -23.55])
     )
@@ -99,7 +99,7 @@ def test_impossible_travel_monta_setwindowfields_e_haversine(monkeypatch):
         def estimated_document_count(self):
             return 150_000
 
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
     resposta = geo.impossible_travel(limiteKmh=900, clienteId="CLI00007")
     pipeline = resposta["pipeline"]
     estagios = [chave for etapa in pipeline for chave in etapa]
@@ -143,7 +143,7 @@ def test_impossible_travel_corta_pelo_limite_geometrico(monkeypatch):
         def estimated_document_count(self):
             return 150_000
 
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
     pipeline = geo.impossible_travel(limiteKmh=900, clienteId=None)["pipeline"]
 
     # O corte vive no ramo de sinais do $facet: o ramo `avaliados` precisa contar
@@ -171,7 +171,7 @@ def test_impossible_travel_corta_pelo_limite_geometrico(monkeypatch):
 
 # ── Demo C ──────────────────────────────────────────────────────────────────
 def test_search_degrada_sem_index(monkeypatch):
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (False, "índice ausente"))
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (False, "índice ausente"))
     resposta = geo.geo_search(geo.SearchRequest(termo="padaria", centro=[-46.63, -23.55]))
     assert resposta["estado"] == "nao_configurado"
     assert "resultados" not in resposta
@@ -185,8 +185,8 @@ def test_search_filtra_por_geowithin_em_metros(monkeypatch):
             capturado.append(pipeline)
             return iter([])
 
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
     resposta = geo.geo_search(geo.SearchRequest(
         termo="padaria", centro=[-46.63, -23.55], raioKm=25, categorias=["alimentação"],
     ))
@@ -209,7 +209,7 @@ def test_search_filtra_por_geowithin_em_metros(monkeypatch):
 
 
 def test_search_rejeita_centro_invalido(monkeypatch):
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
     with pytest.raises(HTTPException) as exc:
         geo.geo_search(geo.SearchRequest(termo="x", centro=[0.0, 999.0]))
     assert exc.value.status_code == 422
@@ -367,7 +367,7 @@ def test_impossible_travel_calcula_seletividade(monkeypatch):
         def estimated_document_count(self):
             return 150_000
 
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
 
     # `clienteId=None` explícito: chamada direta não passa pelo FastAPI, e o
     # default é um objeto `Query`, que é truthy.
@@ -394,8 +394,8 @@ def test_seletividade_por_cliente_nao_reporta_alertas_por_dia(monkeypatch):
         def estimated_document_count(self):
             return 150_000
 
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
-    monkeypatch.setattr(geo, "_clientes_plantados", set)
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.apoio, "_clientes_plantados", set)
 
     sel = geo.impossible_travel(limiteKmh=900, clienteId="CLI00007")["seletividade"]
 
@@ -421,8 +421,8 @@ class _BancoMetadata:
 
 def _manifesto_real(monkeypatch):
     """Desfaz o stub autouse para exercitar a leitura de verdade."""
-    monkeypatch.setattr(geo, "_manifesto", _MANIFESTO_ORIGINAL)
-    monkeypatch.setattr(geo, "_manifesto_cache", None)
+    monkeypatch.setattr(geo.apoio, "_manifesto", _MANIFESTO_ORIGINAL)
+    monkeypatch.setattr(geo.apoio, "_manifesto_cache", None)
 
 
 _MANIFESTO_ORIGINAL = geo._manifesto
@@ -430,8 +430,8 @@ _MANIFESTO_ORIGINAL = geo._manifesto
 
 def test_clientes_plantados_sem_arquivo_nao_quebra(monkeypatch, tmp_path):
     _manifesto_real(monkeypatch)
-    monkeypatch.setattr(geo, "banco", _BancoMetadata(None))
-    monkeypatch.setattr(geo, "ARQUIVO_FRAUDES", tmp_path / "inexistente.json")
+    monkeypatch.setattr(geo.config, "banco", _BancoMetadata(None))
+    monkeypatch.setattr(geo.config, "ARQUIVO_FRAUDES", tmp_path / "inexistente.json")
     assert geo._clientes_plantados() == set()
 
 
@@ -439,8 +439,8 @@ def test_manifesto_prefere_o_banco_ao_arquivo(monkeypatch, tmp_path):
     _manifesto_real(monkeypatch)
     arquivo = tmp_path / "fraud_seeds.json"
     arquivo.write_text('{"clientes": ["CLI_ARQUIVO"], "limite_kmh": 900}', encoding="utf-8")
-    monkeypatch.setattr(geo, "ARQUIVO_FRAUDES", arquivo)
-    monkeypatch.setattr(geo, "banco", _BancoMetadata({"clientesPlantados": ["CLI_BANCO"], "limiteKmh": 900}))
+    monkeypatch.setattr(geo.config, "ARQUIVO_FRAUDES", arquivo)
+    monkeypatch.setattr(geo.config, "banco", _BancoMetadata({"clientesPlantados": ["CLI_BANCO"], "limiteKmh": 900}))
     assert geo._clientes_plantados() == {"CLI_BANCO"}
     assert geo._manifesto()["origem"] == "banco"
 
@@ -449,8 +449,8 @@ def test_manifesto_cai_no_arquivo_sem_banco(monkeypatch, tmp_path):
     _manifesto_real(monkeypatch)
     arquivo = tmp_path / "fraud_seeds.json"
     arquivo.write_text('{"clientes": ["CLI_ARQUIVO"], "limite_kmh": 900}', encoding="utf-8")
-    monkeypatch.setattr(geo, "ARQUIVO_FRAUDES", arquivo)
-    monkeypatch.setattr(geo, "banco", _BancoMetadata(erro=RuntimeError("sem cluster")))
+    monkeypatch.setattr(geo.config, "ARQUIVO_FRAUDES", arquivo)
+    monkeypatch.setattr(geo.config, "banco", _BancoMetadata(erro=RuntimeError("sem cluster")))
     assert geo._clientes_plantados() == {"CLI_ARQUIVO"}
     assert geo._manifesto()["origem"] == "arquivo"
 
@@ -474,8 +474,8 @@ def test_impossible_travel_confere_o_gabarito_sintetico(monkeypatch):
         def estimated_document_count(self):
             return 1000
 
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
-    monkeypatch.setattr(geo, "_clientes_plantados", lambda: {"CLI1", "CLI2", "CLI3"})
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.apoio, "_clientes_plantados", lambda: {"CLI1", "CLI2", "CLI3"})
 
     r = geo.impossible_travel(limiteKmh=900, clienteId=None, limite=1)
 
@@ -503,8 +503,8 @@ def test_search_sem_termo_pergunta_o_entorno_e_ordena_por_distancia(monkeypatch)
         def aggregate(self, _pipeline, **_kwargs):
             return iter([])
 
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
 
     resposta = geo.geo_search(geo.SearchRequest(termo="", centro=[-46.63, -23.55], raioKm=10))
 
@@ -522,8 +522,8 @@ def test_search_com_termo_mantem_fuzzy_e_ordena_por_relevancia(monkeypatch):
         def aggregate(self, _pipeline, **_kwargs):
             return iter([])
 
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
 
     resposta = geo.geo_search(geo.SearchRequest(termo="padaria", centro=[-46.63, -23.55]))
 
@@ -548,8 +548,8 @@ def test_search_ancorado_na_compra_usa_a_coordenada_do_terminal(monkeypatch):
             return iter([{"terminalId": "POS060107", "estabelecimento": {"nome": "Auto Posto"}},
                          {"terminalId": "POS999999", "estabelecimento": {"nome": "Vizinho"}}])
 
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
 
     resposta = geo.geo_search(geo.SearchRequest(endToEndId="E1", raioKm=25))
 
@@ -561,7 +561,7 @@ def test_search_ancorado_na_compra_usa_a_coordenada_do_terminal(monkeypatch):
 
 
 def test_search_sem_ancora_nem_centro_e_rejeitado(monkeypatch):
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
     with pytest.raises(HTTPException) as erro:
         geo.geo_search(geo.SearchRequest(termo="padaria"))
     assert erro.value.status_code == 422
@@ -572,8 +572,8 @@ def test_ancora_inexistente_devolve_404(monkeypatch):
         def find_one(self, *_a, **_k):
             return None
 
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
-    monkeypatch.setattr(geo, "colecao", FalsaColecao())
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.config, "colecao", FalsaColecao())
     with pytest.raises(HTTPException) as erro:
         geo.geo_search(geo.SearchRequest(endToEndId="NAO-EXISTE"))
     assert erro.value.status_code == 404
@@ -593,7 +593,7 @@ def test_seletividade_conta_antes_do_limite_da_tabela(monkeypatch, total, espera
                           "sinais": [{"endToEndId": str(i)} for i in range(min(total, 50))]}])
         def estimated_document_count(self):
             return 1200
-    monkeypatch.setattr(geo, "colecao", Colecao())
+    monkeypatch.setattr(geo.config, "colecao", Colecao())
     r = geo.impossible_travel(limiteKmh=900, clienteId=None, limite=50)
     assert r["truncado"] is esperado
     assert r["encontrados"] == min(total, 50)
@@ -614,7 +614,7 @@ def test_geonear_amostra_terminais_sem_reduzir_total_de_transacoes(monkeypatch):
             assert next(i for i, stage in enumerate(sample) if '$group' in stage) < next(i for i, stage in enumerate(sample) if '$limit' in stage)
             assert sample[2] == {'$sort': {'distanciaMetros': 1, 'dispositivo.id': 1}}
             return iter([{'total': [{'n': 20}], 'amostra': [{'endToEndId': 'E1', 'distanciaMetros': 250}]}])
-    monkeypatch.setattr(geo, 'colecao', Colecao())
+    monkeypatch.setattr(geo.config, 'colecao', Colecao())
     result = geo._geo_near_resultado({'type': 'Point', 'coordinates': [-46, -23]}, 50, 5)
     assert result['colecao'] == geo.GEO_COLECAO
     assert result['contagem'] == 20
@@ -630,7 +630,7 @@ def test_comparacao_rotas_exibe_somente_resultados_retornados_pelo_banco(monkeyp
             # Resposta propositalmente diferente do cenário usual: não pode
             # haver classificação geométrica nem resultado fixo na aplicação.
             return iter([{'geoWithin': [], 'geoIntersects': [{'id': 'C'}]}])
-    monkeypatch.setattr(geo, 'banco', Banco())
+    monkeypatch.setattr(geo.config, 'banco', Banco())
     r = geo.comparar_rotas()
     assert r['resultados'][0]['ids'] == []
     assert r['resultados'][1]['ids'] == ['C']
@@ -642,7 +642,7 @@ def test_rotas_acompanham_centro_mas_nao_escalam_com_raio(monkeypatch, centro):
     class Banco:
         def aggregate(self, pipeline, **kwargs):
             return iter([{}])
-    monkeypatch.setattr(geo, 'banco', Banco())
+    monkeypatch.setattr(geo.config, 'banco', Banco())
     menor = geo.comparar_rotas(*centro, raioKm=10)
     maior = geo.comparar_rotas(*centro, raioKm=200)
     assert menor['centro'] == centro
@@ -676,7 +676,7 @@ def test_geonear_recusado_degrada_so_o_proprio_card(monkeypatch):
         def aggregate(self, _pipeline):
             raise OperationFailure("x", code=27, details={"errmsg": "more than one 2dsphere index"})
 
-    monkeypatch.setattr(geo, "colecao", Colecao())
+    monkeypatch.setattr(geo.config, "colecao", Colecao())
     r = geo._geo_near_resultado({"type": "Point", "coordinates": [-46, -23]}, 50, 5)
     assert r["erro"] == "more than one 2dsphere index"
     assert r["contagem"] is None and r["amostra"] == []
@@ -725,8 +725,8 @@ def test_search_com_termo_desempata_pela_proximidade_no_proprio_search(monkeypat
             capturado.append(pipeline)
             return iter([])
 
-    monkeypatch.setattr(geo, "_search_disponivel", lambda: (True, "ok"))
-    monkeypatch.setattr(geo, "colecao", Colecao())
+    monkeypatch.setattr(geo.apoio, "_search_disponivel", lambda: (True, "ok"))
+    monkeypatch.setattr(geo.config, "colecao", Colecao())
     geo.geo_search(geo.SearchRequest(termo="padaria", centro=[-46.6, -23.5], raioKm=20))
     compound = capturado[0][0]["$search"]["compound"]
     near = compound["should"][0]["near"]
@@ -743,22 +743,22 @@ def test_fallback_do_arquivo_nao_fica_em_cache(monkeypatch, tmp_path):
     _manifesto_real(monkeypatch)
     arquivo = tmp_path / "fraud_seeds.json"
     arquivo.write_text('{"clientes": ["CLI_ARQUIVO"]}', encoding="utf-8")
-    monkeypatch.setattr(geo, "ARQUIVO_FRAUDES", arquivo)
-    monkeypatch.setattr(geo, "banco", _BancoMetadata(erro=RuntimeError("sem cluster")))
+    monkeypatch.setattr(geo.config, "ARQUIVO_FRAUDES", arquivo)
+    monkeypatch.setattr(geo.config, "banco", _BancoMetadata(erro=RuntimeError("sem cluster")))
     assert geo._clientes_plantados() == {"CLI_ARQUIVO"}
     assert geo._manifesto_cache is None
 
-    monkeypatch.setattr(geo, "banco", _BancoMetadata({"clientesPlantados": ["CLI_BANCO"]}))
+    monkeypatch.setattr(geo.config, "banco", _BancoMetadata({"clientesPlantados": ["CLI_BANCO"]}))
     assert geo._clientes_plantados() == {"CLI_BANCO"}
     assert geo._manifesto_cache["origem"] == "banco"
 
     # Em cache: o banco não é consultado de novo.
-    monkeypatch.setattr(geo, "banco", _BancoMetadata(erro=AssertionError("não devia consultar")))
+    monkeypatch.setattr(geo.config, "banco", _BancoMetadata(erro=AssertionError("não devia consultar")))
     assert geo._clientes_plantados() == {"CLI_BANCO"}
 
 
 def test_explain_compare_mostra_o_hint_real_de_cada_plano(monkeypatch):
-    monkeypatch.setattr(geo, "_explain_find", lambda _f, hint: {"indice_usado": hint})
+    monkeypatch.setattr(geo.apoio, "_explain_find", lambda _f, hint: {"indice_usado": hint})
     r = geo.explain_compare(geo.ExplainRequest(clienteId="CLI1", centro=[-46.6, -23.5]))
     assert "<índice>" not in r["query"]
     for plano in r["planos"]:
@@ -775,7 +775,7 @@ def test_explain_find_monta_o_texto_do_comando_enviado(monkeypatch):
             enviados.append(comando)
             return {"queryPlanner": {"winningPlan": {"stage": "IXSCAN", "indexName": "x"}}}
 
-    monkeypatch.setattr(geo, "banco", Banco())
+    monkeypatch.setattr(geo.config, "banco", Banco())
     r = geo._explain_find({"clienteId": "CLI1"}, geo.INDICE_COMPOSTO)
     assert enviados[0]["explain"]["hint"] == geo.INDICE_COMPOSTO
     assert f'.hint("{geo.INDICE_COMPOSTO}")' in r["comando"]
@@ -812,12 +812,12 @@ def test_estado_search_index_exige_ready(monkeypatch):
         def list_search_indexes(self, nome):
             return [i for i in self.indices if i["name"] == nome]
 
-    monkeypatch.setattr(geo, "colecao", Colecao([{"name": "x", "status": "BUILDING", "queryable": False}]))
+    monkeypatch.setattr(geo.config, "colecao", Colecao([{"name": "x", "status": "BUILDING", "queryable": False}]))
     ok, msg = geo._estado_search_index("x")
     assert ok is False and "BUILDING" in msg
-    monkeypatch.setattr(geo, "colecao", Colecao([]))
+    monkeypatch.setattr(geo.config, "colecao", Colecao([]))
     assert geo._estado_search_index("x")[0] is False
-    monkeypatch.setattr(geo, "colecao", Colecao([{"name": "x", "status": "READY", "queryable": True}]))
+    monkeypatch.setattr(geo.config, "colecao", Colecao([{"name": "x", "status": "READY", "queryable": True}]))
     assert geo._estado_search_index("x") == (True, "disponível")
 
 
@@ -901,8 +901,8 @@ def test_geocerca_exibe_os_pipelines_executados_e_compara_terminal_a_terminal(mo
     terminais = [{"_id": "POS1", "compras": 3}, {"_id": "POS2", "compras": 1}]
     colecao = _ColecaoGeocerca(terminais, terminais)
     banco = _BancoExplain()
-    monkeypatch.setattr(geo, "colecao", colecao)
-    monkeypatch.setattr(geo, "banco", banco)
+    monkeypatch.setattr(geo.config, "colecao", colecao)
+    monkeypatch.setattr(geo.config, "banco", banco)
 
     r = geo.geocerca_comparar(_pedido_geocerca())
 
@@ -929,8 +929,8 @@ def test_geocerca_exibe_os_pipelines_executados_e_compara_terminal_a_terminal(mo
 def test_geocerca_mostra_a_divergencia_sem_ajustar(monkeypatch):
     colecao = _ColecaoGeocerca([{"_id": "POS1", "compras": 3}],
                                [{"_id": "POS1", "compras": 3}, {"_id": "POS9", "compras": 2}])
-    monkeypatch.setattr(geo, "colecao", colecao)
-    monkeypatch.setattr(geo, "banco", _BancoExplain())
+    monkeypatch.setattr(geo.config, "colecao", colecao)
+    monkeypatch.setattr(geo.config, "banco", _BancoExplain())
     r = geo.geocerca_comparar(_pedido_geocerca(termo=""))
     assert r["comparacao"]["mesmo_conjunto"] is False
     assert r["comparacao"]["so_search"] == ["POS9"] and r["comparacao"]["so_nativo"] == []
@@ -940,8 +940,8 @@ def test_geocerca_mostra_a_divergencia_sem_ajustar(monkeypatch):
 
 def test_geocerca_explain_do_search_falha_e_so_o_search_degrada(monkeypatch):
     colecao = _ColecaoGeocerca([{"_id": "POS1", "compras": 3}], [{"_id": "POS1", "compras": 3}])
-    monkeypatch.setattr(geo, "colecao", colecao)
-    monkeypatch.setattr(geo, "banco", _BancoExplain(falha_no_search=True))
+    monkeypatch.setattr(geo.config, "colecao", colecao)
+    monkeypatch.setattr(geo.config, "banco", _BancoExplain(falha_no_search=True))
     r = geo.geocerca_comparar(_pedido_geocerca())
     assert r["nativo"]["n_terminais"] == 1 and r["nativo"]["plano"]["ms_servidor"] == 1
     assert r["search"]["estado"] == "erro" and "mongot fora" in r["search"]["mensagem"]
@@ -950,8 +950,8 @@ def test_geocerca_explain_do_search_falha_e_so_o_search_degrada(monkeypatch):
 
 def test_geocerca_sem_indice_ready_nao_roda_search_e_mede_o_nativo(monkeypatch):
     colecao = _ColecaoGeocerca([{"_id": "POS1", "compras": 3}], [], status="BUILDING")
-    monkeypatch.setattr(geo, "colecao", colecao)
-    monkeypatch.setattr(geo, "banco", _BancoExplain())
+    monkeypatch.setattr(geo.config, "colecao", colecao)
+    monkeypatch.setattr(geo.config, "banco", _BancoExplain())
     r = geo.geocerca_comparar(_pedido_geocerca())
     assert all("$search" not in p[0] for p in colecao.executados)
     assert r["search"]["estado"] == "nao_configurado" and r["comparacao"] is None
@@ -959,8 +959,8 @@ def test_geocerca_sem_indice_ready_nao_roda_search_e_mede_o_nativo(monkeypatch):
 
 
 def test_geocerca_densificada_envia_o_poligono_denso(monkeypatch):
-    monkeypatch.setattr(geo, "colecao", _ColecaoGeocerca([], []))
-    monkeypatch.setattr(geo, "banco", _BancoExplain())
+    monkeypatch.setattr(geo.config, "colecao", _ColecaoGeocerca([], []))
+    monkeypatch.setattr(geo.config, "banco", _BancoExplain())
     r = geo.geocerca_comparar(_pedido_geocerca(raioKm=600, densificar=True))
     assert r["densificado"] is True and r["vertices"] > 100
     assert r["nativo"]["pipeline"][0]["$match"]["local"]["$geoWithin"]["$geometry"] == r["poligono"]

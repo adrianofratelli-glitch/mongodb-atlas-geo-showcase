@@ -3,7 +3,7 @@
 > Números de linha podem ficar defasados após mudanças: a fonte atualizada é [MAPA_DO_CODIGO.md](../MAPA_DO_CODIGO.md).
 
 Mapa completo de "onde está a query X" para responder rápido ao gestor.
-Tudo abaixo foi extraído do código real (`backend/routers/geo.py`,
+Tudo abaixo foi extraído do código real (`backend/routers/geo/`,
 `scripts/seed_geo.py`, `scripts/create_search_index_geo.sh`). Nenhum exemplo
 usa dado real do cluster — coordenadas e IDs são ilustrativos.
 
@@ -21,7 +21,7 @@ nome explícito (a lista completa que `/geo/status` também expõe):
 | Nome | Campos | Tipo | Por que existe |
 |---|---|---|---|
 | `e2e_unq_idx` | `endToEndId` asc | único | Idempotência do seed — reexecutar não duplica transação. |
-| `cliente_status_local_idx` | `clienteId` asc, `status` asc, `local` **2dsphere** | composto (Demo A) | Compara plano de execução com `local_2dsphere_idx` sob o mesmo filtro de `$geoWithin`. Igualdade primeiro, geo por último — o campo geo **não** precisa ser prefixo do índice para `$geoWithin`/`$geoIntersects` (nota didática do código, `geo.py:330-337`). |
+| `cliente_status_local_idx` | `clienteId` asc, `status` asc, `local` **2dsphere** | composto (Demo A) | Compara plano de execução com `local_2dsphere_idx` sob o mesmo filtro de `$geoWithin`. Igualdade primeiro, geo por último — o campo geo **não** precisa ser prefixo do índice para `$geoWithin`/`$geoIntersects` (nota didática do código, `backend/routers/geo/painel.py:79-86`). |
 | `local_2dsphere_idx` | `local` **2dsphere** | geo puro (Demo A) | Outro lado do comparativo de explain — mede se o índice composto ou o puro examina menos chaves para o mesmo filtro. |
 | `cliente_ts_idx` | `clienteId` asc, `ts` asc | composto | Sustenta o `$setWindowFields` particionado por cliente e ordenado por `ts` no painel de investigação (Demo B). |
 | `uf_ts_idx` | `uf` asc, `ts` desc | composto | Suporte a consultas por UF/tempo (não exercitado diretamente pelos endpoints atuais, mas mantido como índice de suporte geral). |
@@ -68,7 +68,7 @@ timeout configurável (`GEO_SEARCH_READY_TIMEOUT_SECONDS`, padrão 600s).
 
 ## Demo A — `POST /geo/explain-compare`
 
-**Onde**: `backend/routers/geo.py:319-368` (modelo `ExplainRequest`, função
+**Onde**: `backend/routers/geo/comparar_indices.py:13-62` (modelo `ExplainRequest`, função
 `explain_compare`), helpers `_explain_find` (linha 149) e `_resumo_plano`
 (linha 117).
 
@@ -89,7 +89,7 @@ db.transacoes.find({
 ```
 
 A resposta traz `comando` em cada plano (o explain com o `hint` real,
-montado por `geo.py::_comando_explain`) e `query` com os dois juntos; é isso
+montado por `backend/routers/geo/apoio.py::_comando_explain`) e `query` com os dois juntos; é isso
 que o painel 03 mostra em "Comandos executados".
 
 **Por que existe**: prova, com número medido (não narrativa), que o índice
@@ -103,8 +103,8 @@ de texto para caber numa narrativa esperada.
 
 ## Demo B — `GET /geo/impossible-travel`
 
-**Onde**: `backend/routers/geo.py:371-594`. Helper de haversine em
-`_haversine_stages` (linha 61-94).
+**Onde**: `backend/routers/geo/viagem.py:16-248`. Helper de haversine em
+`_haversine_stages` (`backend/routers/geo/apoio.py:16-49`).
 
 **O que faz**: para cada cliente, ordena as transações por `ts`, usa
 `$setWindowFields` + `$shift` para trazer a transação anterior na mesma
@@ -184,7 +184,7 @@ duas compras presenciais do mesmo cliente distantes demais para o tempo
 entre elas — inteiramente no cluster, sem trazer histórico para a aplicação.
 Índice de suporte: `cliente_ts_idx`. `$facet` evita rodar o
 `$setWindowFields` (caro) duas vezes. O ramo `clientes_sinalizados` alimenta
-`gabarito_sintetico` (`geo.py::_gabarito`): plantados encontrados / plantados
+`gabarito_sintetico` (`backend/routers/geo/viagem.py::_gabarito`): plantados encontrados / plantados
 e emergentes. É cobertura do gerador, não precisão/recall de fraude. Seletividade (pares avaliados,
 sinalizados, taxa%, alertas/dia) é contada **antes** do corte geométrico —
 resposta à pergunta real de um time de risco ("de quantas oportunidades"),
@@ -195,8 +195,8 @@ fraude — não há rótulo de fraude confirmada no dataset.
 
 ## Demo B2 — `POST /geo/operadores`
 
-**Onde**: `backend/routers/geo.py:633-766`. Geometria auxiliar em
-`_poligono_quadrado`, `$geoNear` isolado em `geo.py::_geo_near_resultado`.
+**Onde**: `backend/routers/geo/viagem.py:239`; `backend/routers/geo/operadores.py:77`. Geometria auxiliar em
+`_poligono_quadrado`, `$geoNear` isolado em `backend/routers/geo/operadores.py::_geo_near_resultado`.
 
 **O que faz**: roda os 5 operadores/estágios geoespaciais do MongoDB lado a
 lado sobre a mesma geometria (quadrado para área, ponto para proximidade):
@@ -245,7 +245,7 @@ dataset — a diferença só apareceria com `LineString`/`Polygon` armazenados
 
 ## `GET /geo/rotas-comparar`
 
-**Onde**: `backend/routers/geo.py:769-811`.
+**Onde**: `backend/routers/geo/operadores.py:80-122`.
 
 **O que faz**: gera 3 rotas sintéticas (`LineString`) sem persistir no
 banco, injeta via `$documents` e classifica cada uma com `$geoWithin` e
@@ -274,7 +274,7 @@ evita precisar persistir rotas de exemplo no banco.
 
 ## `POST /geo/search`
 
-**Onde**: `backend/routers/geo.py:814-970`. Âncora da investigação em
+**Onde**: `backend/routers/geo/operadores.py:125`; `backend/routers/geo/busca.py:91`. Âncora da investigação em
 `_ancora_da_contestacao` (linha 804-819).
 
 **O que faz** (painel 03, bloco B): um único `$search` combinando relevância
@@ -342,7 +342,7 @@ de partida. Deduplicação por terminal (`$group` + `$replaceWith`) evita que
 
 ## `POST /geo/geocerca-comparar`
 
-**Onde**: `backend/routers/geo.py::geocerca_comparar` (ADR 0003). Polígono em
+**Onde**: `backend/routers/geo/geocerca.py::geocerca_comparar` (ADR 0003). Polígono em
 `_poligono_geocerca` (heptágono irregular sintético, anel fechado
 anti-horário); `densificar: true` passa por `_densificar_anel` (vértice a
 cada 0,05°).
@@ -435,7 +435,7 @@ nativo 358 ms × Search 210 ms (0,6×). A relevância à parte custa 84–242 ms
 
 ## `GET /geo/sinais-ao-vivo` (código herdado, não chamado pelo frontend)
 
-**Onde**: `backend/routers/geo.py:231-277`. Só `find`/`count_documents`
+**Onde**: `backend/routers/geo/painel.py:17-61`. Só `find`/`count_documents`
 simples sobre `geo.sinais_ao_vivo` (populada por um stream processor que
 existe apenas no repositório de origem, `geoSinais30s`). Degrada sozinho
 para `estado: "indisponivel"` quando a coleção não existe. Não remover sem
@@ -445,7 +445,7 @@ checar dependência.
 
 ## `GET /geo/municipios`
 
-**Onde**: `backend/routers/geo.py:176-194, 290-293`. Agregação simples,
+**Onde**: `backend/routers/geo/`. Agregação simples,
 cacheada em memória (`_municipios_cache`):
 
 ```js
@@ -461,8 +461,8 @@ reais do dataset e um ponto representativo para centrar o mapa.
 
 ## `GET /geo/status`
 
-**Onde**: `backend/routers/geo.py:281-310`. Usa `estimated_document_count()`
+**Onde**: `backend/routers/geo/painel.py:30-59`. Usa `estimated_document_count()`
 e `index_information()` — sem agregação, é metadado de coleção/índice. A
-lista de clientes com par plantado vem de `geo.py::_manifesto`:
+lista de clientes com par plantado vem de `backend/routers/geo/apoio.py::_manifesto`:
 `demo_metadata.clientesPlantados` (`find_one({_id: "geo_seed"})`), com
 fallback para `backend/data/fraud_seeds.json`.

@@ -51,7 +51,7 @@ React 19 + Vite (frontend/, :5184) --fetch--> FastAPI (backend/main.py, :8184) -
   próprios.
 - **Backend**: FastAPI + PyMongo, um único `MongoClient` compartilhado
   (`backend/database.py`). Sem ORM, sem camada de service — os endpoints em
-  `backend/routers/geo.py` montam pipeline/filtro e chamam o driver
+  `backend/routers/geo/` montam pipeline/filtro e chamam o driver
   diretamente.
 - **Dados**: MongoDB Atlas, banco `geo` (configurável via `GEO_DB`), coleção
   `transacoes` e `demo_metadata` (identidade do dataset e lista de clientes
@@ -69,7 +69,7 @@ React 19 + Vite (frontend/, :5184) --fetch--> FastAPI (backend/main.py, :8184) -
 | `backend/settings.py` | Configuração central via `.env` (dataclass frozen), sem dependência extra além de `python-dotenv`. |
 | `backend/database.py` | Instancia o `MongoClient` único (`connect=False`, lazy) e expõe `readiness()` para o healthcheck. |
 | `backend/security.py` | `MutationGuardMiddleware` (bloqueia mutação fora de loopback sem `DEMO_ADMIN_TOKEN`) e `ApiHardeningMiddleware` (teto de tamanho de corpo, headers `nosniff`/`DENY`/`no-referrer`/`no-store`). |
-| `backend/routers/geo.py` | Todo o domínio da PoV: os 4 painéis + `status`, `municipios`, `sinais-ao-vivo` (código herdado, não usado pelo frontend deste repo). |
+| `backend/routers/geo/` | Todo o domínio da PoV: os 4 painéis + `status`, `municipios`, `sinais-ao-vivo` (código herdado, não usado pelo frontend deste repo). |
 | `backend/tests/test_geo.py` | 53 testes unitários, Mongo stubado via monkeypatch — roda sem cluster ao vivo. |
 | `backend/tests_live/test_live_geo.py` | 8 testes contra um banco `*_test` real (só com `GEO_LIVE=1`): IXSCAN, `$geoNear` igual ao círculo, 40/40 plantados, raio do `$search`, rotas, geocerca igual nos dois motores e alinhada após densificar. |
 | `scripts/bench_geo.py` | Latência por fluxo (parede p50/p95 e tempo no servidor via explain), somente leitura. |
@@ -124,10 +124,10 @@ Atlas. Ver `docs/briefing/queries.md` para o detalhe de cada uma.
   examinados que a antiga cópia `transacoes_geonear`, que foi aposentada. Se o
   servidor recusar, só o card do `$geoNear` degrada. Ver
   `docs/adr/0001-geonear-na-colecao-principal-com-key.md` e
-  `backend/routers/geo.py::_geo_near_resultado`.
+  `backend/routers/geo/operadores.py::_geo_near_resultado`.
 
 - **Decisão: manifesto de plantados no banco.** O seed grava a lista em
-  `demo_metadata.clientesPlantados`, e a API lê de lá (`geo.py::_manifesto`),
+  `demo_metadata.clientesPlantados`, e a API lê de lá (`backend/routers/geo/apoio.py::_manifesto`),
   com fallback para `backend/data/fraud_seeds.json`. Seed em banco `*_test`
   não reescreve o arquivo versionado.
 
@@ -151,12 +151,12 @@ Atlas. Ver `docs/briefing/queries.md` para o detalhe de cada uma.
   só a fila de suspeitos. A lista final intercala as duas classes em vez de
   ordenar só por `ts`, porque a amostra aprovada tende a concentrar datas
   recentes e empurraria todas as sinalizadas para o fim da tabela
-  (`backend/routers/geo.py:486-523`).
+  (`backend/routers/geo/viagem.py:92-129`).
 
 - **Por que a seletividade é contada antes do corte geométrico?** A
   pergunta de um time de risco não é "quantos sinais saíram" e sim "de
   quantas oportunidades" — sem denominador, "40 pares" não diz se a regra é
-  seletiva ou se inunda a fila de alertas (`backend/routers/geo.py:486-491`).
+  seletiva ou se inunda a fila de alertas (`backend/routers/geo/viagem.py:92-97`).
 
 - **Por que a geocerca compara dois motores em vez de escolher um?**
   Porque a resposta depende da pergunta, e a tela mede em vez de afirmar.
