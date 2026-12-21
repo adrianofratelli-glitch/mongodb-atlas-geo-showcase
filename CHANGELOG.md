@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clean Code: os `__init__` dos pacotes nascidos das divisões resolvem nomes pelos submódulos do próprio pacote (`self.__dict__`), não por `sys.modules`: um re-import em outro ponto (como fazem os testes) não mistura o estado de duas cópias. Sem mudança de comportamento.
 - Clean Code: `backend/routers/geo.py` (1.361 linhas) virou o pacote `backend/routers/geo/` com oito submódulos (`config`, `apoio`, `painel`, `comparar_indices`, `viagem`, `operadores`, `busca`, `geocerca`), todos abaixo de 320 linhas; rotas e OpenAPI idênticos byte a byte. Mesmo padrão do 07 da feature-showcase: cada nome mora em um submódulo, os outros o leem como `modulo.NOME`, e trocar `geo.X` (monkeypatch) falha dizendo em qual submódulo trocar. Testes passaram a trocar no dono; suíte igual (63 + 1 pulado).
 - Painel 04, geocerca em dois motores (`POST /geo/geocerca-comparar`, ADR 0003): mesma pergunta (polígono + categoria) no 2dsphere nativo e no Atlas Search (`geoWithin` num `compound` com `in` e texto como `should`), com índice próprio `idx_geo_geocerca` (`storedSource`), latência de parede e de servidor (explain), pipelines executados na tela e resposta comparada terminal a terminal. Expõe a divergência de borda (reta lng/lat × geodésica) em geocercas de 600 km e o remédio "densificar bordas".
 - Índices do Search só contam como disponíveis em `READY`/`queryable` (`$search` com índice ausente ou em BUILDING devolve vazio sem erro); `create_search_index_geo.sh` cria os dois índices e `seed_geo.py --check` confere os dois.
